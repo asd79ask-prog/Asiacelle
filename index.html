@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تحليل مكالمات آسيا سيل - نسخة مطورة</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: #f5f7fb;
+      color: #1f2937;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: white;
+      padding: 18px 16px;
+      text-align: center;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 8px 0 0; opacity: 0.9; font-size: 14px; }
+
+    .container {
+      max-width: 1280px;
+      margin: 18px auto;
+      padding: 0 12px 30px;
+    }
+    .card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.06);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn, input[type="file"], input[type="text"] {
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      background: white;
+    }
+    .btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn.secondary { background: #0f766e; }
+    .btn.secondary:hover { background: #115e59; }
+    .btn.gray { background: #475569; }
+    .btn.gray:hover { background: #334155; }
+    .btn.orange { background: #ea580c; }
+    .btn.orange:hover { background: #c2410c; }
+    .btn.purple { background: #7c3aed; }
+    .btn.purple:hover { background: #6d28d9; }
+
+    .hint {
+      font-size: 13px;
+      color: #64748b;
+      line-height: 1.8;
+    }
+    .error, .success {
+      padding: 10px 12px;
+      border-radius: 12px;
+      display: none;
+      white-space: pre-wrap;
+    }
+    .error {
+      color: #b91c1c;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+    }
+    .success {
+      color: #065f46;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .stat {
+      background: linear-gradient(180deg, #ffffff, #f8fafc);
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .stat .label {
+      font-size: 13px;
+      color: #64748b;
+      margin-bottom: 8px;
+    }
+    .stat .value {
+      font-size: 22px;
+      font-weight: 800;
+      color: #111827;
+      word-break: break-word;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      color: #0f172a;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 520px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: right;
+      font-size: 14px;
+    }
+    th {
+      background: #f8fafc;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    tr:hover td { background: #f9fafb; }
+    .clickable-row { cursor: pointer; }
+    .clickable-row:hover td { background: #eef6ff !important; }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .bar-label {
+      width: 90px;
+      font-size: 13px;
+      color: #334155;
+    }
+    .bar-box {
+      flex: 1;
+      height: 18px;
+      background: #e5e7eb;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #2563eb, #06b6d4);
+    }
+    .bar-value {
+      width: 90px;
+      text-align: left;
+      font-size: 13px;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    #network {
+      width: 100%;
+      height: 560px;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      background: #fff;
+    }
+    #map {
+      width: 100%;
+      height: 430px;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      background: #fff;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #64748b;
+      line-height: 1.8;
+    }
+    .badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-inline-start: 6px;
+      margin-top: 4px;
+    }
+    .footer-note {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 8px;
+      line-height: 1.8;
+    }
+    canvas.hourChart {
+      width: 100%;
+      max-width: 100%;
+      height: 280px;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      background: white;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      direction: ltr;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>تحليل سجل مكالمات آسيا سيل</h1>
+    <p>تحليل المكالمات والرسائل والمواقع و IMEI ومخطط شبكة الاتصال</p>
+  </header>
+
+  <div class="container">
+    <div class="card controls">
+      <div class="row">
+        <input type="file" id="fileInput" accept=".xlsx,.xls" />
+        <button class="btn" id="analyzeBtn">تحليل الملف</button>
+        <button class="btn secondary" id="sampleBtn">عرض أسماء الأعمدة</button>
+        <button class="btn orange" id="exportPdfBtn">تصدير PDF</button>
+        <button class="btn purple" id="exportExcelBtn">تصدير Excel</button>
+        <button class="btn gray" id="clearBtn">مسح النتائج</button>
+      </div>
+
+      <div class="row">
+        <input type="text" id="targetNumberInput" placeholder="اختياري: اكتب الرقم الأصلي يدوياً مثل 9647730xxxxxx" style="flex:1; min-width:240px;">
+      </div>
+
+      <div class="hint">
+        عند الضغط على أي موقع من جدول المواقع سيظهر على الخريطة أسفل الجدول.  
+        يتم عرض أعلى 10 مواقع فقط.
+      </div>
+
+      <div id="successBox" class="success"></div>
+      <div id="errorBox" class="error"></div>
+    </div>
+
+    <div id="results" style="display:none;">
+      <div class="card">
+        <div class="section-title">الملخص العام</div>
+        <div id="stats" class="stats"></div>
+        <div id="summaryNote" class="footer-note"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-title">أكثر الأرقام اتصالاً</div>
+          <div class="table-wrap">
+            <table id="contactsTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>الرقم</th>
+                  <th>عدد السجلات</th>
+                  <th>إجمالي المدة</th>
+                  <th>صادر</th>
+                  <th>وارد</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">أكثر 10 مواقع تردداً</div>
+          <div class="small">اضغط على الصف لعرض الموقع على الخريطة.</div>
+          <div class="table-wrap">
+            <table id="sitesTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>الموقع / البرج</th>
+                  <th>التكرار</th>
+                  <th>المدينة</th>
+                  <th>الإحداثيات</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:16px;">
+            <div class="section-title">الخريطة</div>
+            <div class="small">الخريطة أسفل جدول المواقع مباشرة.</div>
+            <div id="map"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-title">أكثر IMEI استخداماً</div>
+          <div class="table-wrap">
+            <table id="imeiTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>IMEI</th>
+                  <th>التكرار</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">فترة استخدام IMEI</div>
+          <div class="table-wrap">
+            <table id="imeiPeriodTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>IMEI</th>
+                  <th>من</th>
+                  <th>إلى</th>
+                  <th>عدد السجلات</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-title">النشاط حسب الساعة</div>
+          <canvas id="hourCanvas" class="hourChart" width="900" height="280"></canvas>
+          <div class="small">يمثل عدد السجلات في كل ساعة من اليوم.</div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">الصادر / الوارد / الرسائل</div>
+          <div id="typeBars"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="section-title">أكثر أيام النشاط</div>
+          <div id="dayBars"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">ملاحظات تحليلية</div>
+          <div id="insights"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">مخطط شبكة الاتصال</div>
+        <div class="small">
+          الرقم يظهر داخل الدائرة. العقدة الحمراء تمثل الرقم الأصلي، والزرقاء تمثل جهات الاتصال.
+        </div>
+        <div id="network"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">أول 15 سجل بعد القراءة</div>
+        <div class="table-wrap">
+          <table id="previewTable">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const sampleBtn = document.getElementById('sampleBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const exportPdfBtn = document.getElementById('exportPdfBtn');
+    const exportExcelBtn = document.getElementById('exportExcelBtn');
+    const resultsDiv = document.getElementById('results');
+    const successBox = document.getElementById('successBox');
+    const errorBox = document.getElementById('errorBox');
+
+    let currentRows = [];
+    let currentHeaders = [];
+    let latestAnalysis = null;
+    let networkInstance = null;
+    let map = null;
+    let currentMarker = null;
+
+    function initMap() {
+      if (map) return;
+
+      map = L.map('map').setView([33.3152, 44.3661], 6);
+
+      // خريطة مدن وشوارع ومبانٍ
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+    }
+
+    function showLocationOnMap(site) {
+      initMap();
+
+      const lat = parseFloat(site.lat);
+      const lon = parseFloat(site.lon);
+
+      if (isNaN(lat) || isNaN(lon)) {
+        showError('هذا الموقع لا يحتوي على إحداثيات صحيحة لعرضه على الخريطة.');
+        return;
+      }
+
+      if (currentMarker) {
+        map.removeLayer(currentMarker);
+      }
+
+      currentMarker = L.marker([lat, lon]).addTo(map)
+        .bindPopup(`
+          <b>${site.site}</b><br>
+          المدينة: ${site.city}<br>
+          التكرار: ${site.count}<br>
+          الإحداثيات: ${lat}, ${lon}
+        `)
+        .openPopup();
+
+      map.setView([lat, lon], 15);
+      setTimeout(() => map.invalidateSize(), 200);
+    }
+
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = msg;
+    }
+
+    function hideError() {
+      errorBox.style.display = 'none';
+      errorBox.textContent = '';
+    }
+
+    function showSuccess(msg) {
+      successBox.style.display = 'block';
+      successBox.textContent = msg;
+    }
+
+    function hideSuccess() {
+      successBox.style.display = 'none';
+      successBox.textContent = '';
+    }
+
+    function normalizeHeader(h) {
+      return String(h || '').trim().replace(/\s+/g, '_').toUpperCase();
+    }
+
+    function normalizePhone(v) {
+      let s = String(v ?? '').trim();
+      if (!s) return '';
+      s = s.replace(/\s+/g, '');
+      s = s.replace(/[^\d]/g, '');
+      if (!s) return '';
+      if (s.startsWith('0')) return '964' + s.substring(1);
+      return s;
+    }
+
+    function toNumber(v) {
+      const n = Number(String(v ?? '').replace(/,/g, '').trim());
+      return isNaN(n) ? 0 : n;
+    }
+
+    function parseDateTime(s) {
+      if (!s) return null;
+      const str = String(s).trim();
+
+      const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})$/);
+      if (m) {
+        const dd = parseInt(m[1], 10);
+        const mm = parseInt(m[2], 10) - 1;
+        const yyyy = parseInt(m[3], 10);
+        const hh = parseInt(m[4], 10);
+        const mi = parseInt(m[5], 10);
+        const ss = parseInt(m[6], 10);
+        return new Date(yyyy, mm, dd, hh, mi, ss);
+      }
+
+      const d = new Date(str);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function formatDateTime(dt) {
+      if (!dt) return '-';
+      const d = new Date(dt);
+      if (isNaN(d.getTime())) return '-';
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+    }
+
+    function formatDuration(seconds) {
+      seconds = Number(seconds || 0);
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      if (h > 0) return `${h}س ${m}د ${s}ث`;
+      if (m > 0) return `${m}د ${s}ث`;
+      return `${s}ث`;
+    }
+
+    function detectOriginalNumber(rows, manualValue='') {
+      const manual = normalizePhone(manualValue);
+      if (manual) return manual;
+
+      const counter = new Map();
+      rows.forEach(r => {
+        const caller = normalizePhone(r.CALLER_NUMBER);
+        const called = normalizePhone(r.CALLED_NUMBER);
+        if (caller) counter.set(caller, (counter.get(caller) || 0) + 1);
+        if (called) counter.set(called, (counter.get(called) || 0) + 1);
+      });
+
+      let best = '';
+      let max = -1;
+      for (const [k, v] of counter.entries()) {
+        if (v > max && k.length >= 10) {
+          max = v;
+          best = k;
+        }
+      }
+      return best;
+    }
+
+    function buildRowsFromSheet(sheet) {
+      const raw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      if (!raw || raw.length < 2) throw new Error('الورقة فارغة أو لا تحتوي بيانات كافية.');
+
+      const headers = raw[0].map(normalizeHeader);
+      const rows = raw.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = r[i] ?? '');
+        return obj;
+      });
+
+      return { headers, rows };
+    }
+
+    function pickField(row, possibleNames) {
+      for (const n of possibleNames) {
+        if (n in row) return row[n];
+      }
+      return '';
+    }
+
+    function standardizeRows(rows) {
+      return rows.map(r => ({
+        E_REPORT: pickField(r, ['E_REPORT', 'EVENT_TYPE', 'TYPE']),
+        CALLER_NUMBER: pickField(r, ['CALLER_NUMBER', 'CALLING_NUMBER', 'A_NUMBER']),
+        CALLED_NUMBER: pickField(r, ['CALLED_NUMBER', 'B_NUMBER']),
+        THIRD_PARTY_NUMBER: pickField(r, ['THIRD_PARTY_NUMBER']),
+        CALL_INITIAL_TIME: pickField(r, ['CALL_INITIAL_TIME', 'START_TIME', 'DATE_TIME']),
+        CONVERSATION_DURATION: pickField(r, ['CONVERSATION_DURATION', 'DURATION', 'CALL_DURATION']),
+        CITY: pickField(r, ['CITY']),
+        SITE_NAME: pickField(r, ['SITE_NAME', 'CELL_NAME', 'LOCATION_NAME']),
+        CHARGED_MOBILE_USER_IMEI: pickField(r, ['CHARGED_MOBILE_USER_IMEI', 'IMEI']),
+        CHARGED_MOBILE_USER_IMSI: pickField(r, ['CHARGED_MOBILE_USER_IMSI', 'IMSI']),
+        LON: pickField(r, ['LON', 'LONGITUDE', 'LNG']),
+        LAT: pickField(r, ['LAT', 'LATITUDE']),
+        SITE_ID: pickField(r, ['SITE_ID']),
+        CGI: pickField(r, ['CGI']),
+        COMMENTS: pickField(r, ['COMMENTS'])
+      }));
+    }
+
+    function classifyType(txt) {
+      const t = String(txt || '').trim().toLowerCase();
+      if (t.includes('outgoing call')) return 'outgoing_call';
+      if (t.includes('incoming call')) return 'incoming_call';
+      if (t.includes('outgoing sms')) return 'outgoing_sms';
+      if (t.includes('incoming sms')) return 'incoming_sms';
+      return 'other';
+    }
+
+    function renderStats(stats) {
+      const box = document.getElementById('stats');
+      const arr = [
+        ['الرقم الأصلي', stats.originalNumber || '-'],
+        ['إجمالي السجلات', stats.totalRecords],
+        ['المكالمات الصادرة', stats.outgoingCalls],
+        ['المكالمات الواردة', stats.incomingCalls],
+        ['الرسائل الصادرة', stats.outgoingSms],
+        ['الرسائل الواردة', stats.incomingSms],
+        ['إجمالي مدة المكالمات', formatDuration(stats.totalDuration)],
+        ['عدد جهات الاتصال الفريدة', stats.uniqueContacts],
+        ['عدد المواقع الفريدة', stats.uniqueSites],
+        ['عدد IMEI الفريدة', stats.uniqueImeis]
+      ];
+      box.innerHTML = arr.map(([label, value]) => `
+        <div class="stat">
+          <div class="label">${label}</div>
+          <div class="value">${value}</div>
+        </div>
+      `).join('');
+    }
+
+    function fillTable(tableId, rows, cols, rowClickHandler=null) {
+      const tbody = document.querySelector(`#${tableId} tbody`);
+      tbody.innerHTML = '';
+
+      rows.forEach((row, idx) => {
+        const tr = document.createElement('tr');
+        if (rowClickHandler) tr.classList.add('clickable-row');
+
+        const vals = [idx + 1, ...cols.map(c => row[c] ?? '')];
+        vals.forEach(v => {
+          const td = document.createElement('td');
+          td.textContent = v;
+          tr.appendChild(td);
+        });
+
+        if (rowClickHandler) {
+          tr.addEventListener('click', () => rowClickHandler(row));
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderBars(containerId, data, formatter = v => v) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      const max = Math.max(...data.map(d => d.value), 1);
+
+      data.forEach(d => {
+        const pct = (d.value / max) * 100;
+        const row = document.createElement('div');
+        row.className = 'bar-row';
+        row.innerHTML = `
+          <div class="bar-label">${d.label}</div>
+          <div class="bar-box"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <div class="bar-value">${formatter(d.value)}</div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function drawHourChart(canvasId, values) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 40, padR = 10, padT = 20, padB = 35;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+      const max = Math.max(...values, 1);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 5; i++) {
+        const y = padT + (chartH * i / 5);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+
+        const val = Math.round(max - (max * i / 5));
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(String(val), 6, y + 4);
+      }
+
+      const barW = chartW / 24 * 0.7;
+      values.forEach((v, i) => {
+        const x = padL + (chartW / 24) * i + (chartW / 24 - barW) / 2;
+        const barH = (v / max) * chartH;
+        const y = padT + chartH - barH;
+
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(x, y, barW, barH);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '11px sans-serif';
+        ctx.fillText(String(i), x - 2, h - 12);
+      });
+    }
+
+    function renderPreview(headers, rows) {
+      const thead = document.querySelector('#previewTable thead');
+      const tbody = document.querySelector('#previewTable tbody');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+
+      const trh = document.createElement('tr');
+      headers.forEach(h => {
+        const th = document.createElement('th');
+        th.textContent = h;
+        trh.appendChild(th);
+      });
+      thead.appendChild(trh);
+
+      rows.slice(0, 15).forEach(r => {
+        const tr = document.createElement('tr');
+        headers.forEach(h => {
+          const td = document.createElement('td');
+          td.textContent = r[h] ?? '';
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    function shortLabel(num) {
+      const s = String(num || '');
+      if (s.length <= 12) return s;
+      return s.slice(0, 5) + '...' + s.slice(-3);
+    }
+
+    function renderNetwork(originalNumber, relationMap) {
+      const nodes = [];
+      const edges = [];
+      const edgeSet = new Set();
+
+      nodes.push({
+        id: originalNumber,
+        label: shortLabel(originalNumber),
+        title: originalNumber,
+        color: { background: '#ef4444', border: '#b91c1c' },
+        shape: 'circle',
+        size: 38,
+        font: { color: '#ffffff', size: 15, face: 'Arial', bold: true },
+        borderWidth: 2
+      });
+
+      for (const [contact, info] of relationMap.entries()) {
+        nodes.push({
+          id: contact,
+          label: shortLabel(contact),
+          title: `${contact}\nعدد السجلات: ${info.count}\nإجمالي المدة: ${formatDuration(info.duration)}`,
+          color: { background: '#3b82f6', border: '#1d4ed8' },
+          shape: 'circle',
+          size: Math.min(26 + info.count * 1.2, 44),
+          font: { color: '#ffffff', size: 12, face: 'Arial', bold: true },
+          borderWidth: 2
+        });
+
+        const edgeKey = [originalNumber, contact].sort().join('|');
+        if (!edgeSet.has(edgeKey)) {
+          edgeSet.add(edgeKey);
+          edges.push({
+            from: originalNumber,
+            to: contact,
+            width: Math.min(1 + info.count / 2, 8),
+            title: `عدد السجلات: ${info.count} | إجمالي المدة: ${formatDuration(info.duration)}`,
+            color: '#94a3b8'
+          });
+        }
+      }
+
+      const container = document.getElementById('network');
+      container.innerHTML = '';
+
+      const data = {
+        nodes: new vis.DataSet(nodes),
+        edges: new vis.DataSet(edges)
+      };
+
+      const options = {
+        physics: {
+          stabilization: true,
+          barnesHut: {
+            gravitationalConstant: -4000,
+            springLength: 180
+          }
+        },
+        interaction: {
+          hover: true,
+          tooltipDelay: 100
+        },
+        nodes: { shadow: true },
+        edges: { smooth: true }
+      };
+
+      networkInstance = new vis.Network(container, data, options);
+    }
+
+    function downloadBlob(blob, fileName) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 500);
+    }
+
+    function analyzeData(rows, headers) {
+      const targetInput = document.getElementById('targetNumberInput').value.trim();
+      const originalNumber = detectOriginalNumber(rows, targetInput);
+
+      if (!originalNumber) {
+        throw new Error('تعذر تحديد الرقم الأصلي تلقائياً. اكتب الرقم يدوياً في الحقل ثم أعد التحليل.');
+      }
+
+      let totalRecords = rows.length;
+      let outgoingCalls = 0;
+      let incomingCalls = 0;
+      let outgoingSms = 0;
+      let incomingSms = 0;
+      let totalDuration = 0;
+
+      const contactsMap = new Map();
+      const siteMap = new Map();
+      const imeiMap = new Map();
+      const imeiPeriodMap = new Map();
+      const hourCounts = Array(24).fill(0);
+      const dayMap = new Map();
+      const relationMap = new Map();
+
+      rows.forEach(r => {
+        const type = classifyType(r.E_REPORT);
+        const caller = normalizePhone(r.CALLER_NUMBER);
+        const called = normalizePhone(r.CALLED_NUMBER);
+        const duration = toNumber(r.CONVERSATION_DURATION);
+        const site = String(r.SITE_NAME || '').trim() || 'غير معروف';
+        const city = String(r.CITY || '').trim() || 'غير معروف';
+        const imei = String(r.CHARGED_MOBILE_USER_IMEI || '').trim() || 'غير معروف';
+        const lon = String(r.LON || '').trim();
+        const lat = String(r.LAT || '').trim();
+        const dt = parseDateTime(r.CALL_INITIAL_TIME);
+
+        if (dt) {
+          hourCounts[dt.getHours()]++;
+          const dayLabel = dt.toLocaleDateString('ar-IQ', { weekday: 'long' });
+          dayMap.set(dayLabel, (dayMap.get(dayLabel) || 0) + 1);
+        }
+
+        totalDuration += duration;
+
+        if (type === 'outgoing_call') outgoingCalls++;
+        else if (type === 'incoming_call') incomingCalls++;
+        else if (type === 'outgoing_sms') outgoingSms++;
+        else if (type === 'incoming_sms') incomingSms++;
+
+        imeiMap.set(imei, (imeiMap.get(imei) || 0) + 1);
+
+        if (!imeiPeriodMap.has(imei)) {
+          imeiPeriodMap.set(imei, {
+            imei,
+            from: dt,
+            to: dt,
+            count: 1
+          });
+        } else {
+          const p = imeiPeriodMap.get(imei);
+          p.count += 1;
+          if (dt && (!p.from || dt < p.from)) p.from = dt;
+          if (dt && (!p.to || dt > p.to)) p.to = dt;
+        }
+
+        const siteKey = `${site}|||${city}|||${lat}|||${lon}`;
+        siteMap.set(siteKey, (siteMap.get(siteKey) || 0) + 1);
+
+        let contact = '';
+        let direction = '';
+
+        if (caller === originalNumber && called) {
+          contact = called;
+          direction = 'outgoing';
+        } else if (called === originalNumber && caller) {
+          contact = caller;
+          direction = 'incoming';
+        }
+
+        if (contact && contact !== originalNumber) {
+          if (!contactsMap.has(contact)) {
+            contactsMap.set(contact, {
+              number: contact,
+              count: 0,
+              duration: 0,
+              outgoing: 0,
+              incoming: 0
+            });
+          }
+
+          const item = contactsMap.get(contact);
+          item.count += 1;
+          item.duration += duration;
+          if (direction === 'outgoing') item.outgoing += 1;
+          if (direction === 'incoming') item.incoming += 1;
+
+          if (!relationMap.has(contact)) {
+            relationMap.set(contact, { count: 0, duration: 0 });
+          }
+          const rel = relationMap.get(contact);
+          rel.count += 1;
+          rel.duration += duration;
+        }
+      });
+
+      const contactsArr = Array.from(contactsMap.values()).sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return b.duration - a.duration;
+      });
+
+      const sitesArr = Array.from(siteMap.entries()).map(([key, count]) => {
+        const [site, city, lat, lon] = key.split('|||');
+        return {
+          site,
+          count,
+          city,
+          lat,
+          lon,
+          coord: (lat || lon) ? `${lat}, ${lon}` : '-'
+        };
+      }).sort((a, b) => b.count - a.count);
+
+      const imeiArr = Array.from(imeiMap.entries())
+        .map(([imei, count]) => ({ imei, count }))
+        .sort((a, b) => b.count - a.count);
+
+      const imeiPeriodArr = Array.from(imeiPeriodMap.values())
+        .map(x => ({
+          imei: x.imei,
+          from: formatDateTime(x.from),
+          to: formatDateTime(x.to),
+          count: x.count,
+          fromRaw: x.from,
+          toRaw: x.to
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      const daysArr = Array.from(dayMap.entries())
+        .map(([label, value]) => ({ label, value }))
+        .sort((a, b) => b.value - a.value);
+
+      const stats = {
+        originalNumber,
+        totalRecords,
+        outgoingCalls,
+        incomingCalls,
+        outgoingSms,
+        incomingSms,
+        totalDuration,
+        uniqueContacts: contactsArr.length,
+        uniqueSites: sitesArr.length,
+        uniqueImeis: imeiArr.length
+      };
+
+      latestAnalysis = {
+        stats,
+        contactsArr,
+        sitesArr,
+        imeiArr,
+        imeiPeriodArr,
+        daysArr,
+        hourCounts,
+        rows
+      };
+
+      renderStats(stats);
+
+      fillTable(
+        'contactsTable',
+        contactsArr.slice(0, 50).map(x => ({
+          number: x.number,
+          count: x.count,
+          duration: formatDuration(x.duration),
+          outgoing: x.outgoing,
+          incoming: x.incoming
+        })),
+        ['number', 'count', 'duration', 'outgoing', 'incoming']
+      );
+
+      fillTable(
+        'sitesTable',
+        sitesArr.slice(0, 10),
+        ['site', 'count', 'city', 'coord'],
+        row => showLocationOnMap(row)
+      );
+
+      fillTable('imeiTable', imeiArr.slice(0, 50), ['imei', 'count']);
+      fillTable('imeiPeriodTable', imeiPeriodArr.slice(0, 50), ['imei', 'from', 'to', 'count']);
+
+      renderBars('typeBars', [
+        { label: 'صادر', value: outgoingCalls },
+        { label: 'وارد', value: incomingCalls },
+        { label: 'SMS صادر', value: outgoingSms },
+        { label: 'SMS وارد', value: incomingSms }
+      ]);
+
+      renderBars('dayBars', daysArr.slice(0, 7));
+
+      drawHourChart('hourCanvas', hourCounts);
+      renderNetwork(originalNumber, relationMap);
+      renderPreview(headers, currentRows);
+
+      const topContact = contactsArr[0]?.number || '-';
+      const topSite = sitesArr[0]?.site || '-';
+      const topImei = imeiArr[0]?.imei || '-';
+
+      document.getElementById('summaryNote').innerHTML = `
+        <span class="badge">أكثر رقم تواصلاً: ${topContact}</span>
+        <span class="badge">أكثر موقع تكراراً: ${topSite}</span>
+        <span class="badge">أكثر IMEI استخداماً: ${topImei}</span>
+      `;
+
+      const insights = [];
+      insights.push(`الرقم الأصلي المرجح: <span class="mono">${originalNumber}</span>`);
+      insights.push(`عدد جهات الاتصال الفريدة: <b>${contactsArr.length}</b>`);
+      insights.push(`أعلى جهة اتصال: <span class="mono">${topContact}</span>`);
+      insights.push(`أكثر موقع ظهر في السجل: <b>${topSite}</b>`);
+      insights.push(`أكثر IMEI استخداماً: <span class="mono">${topImei}</span>`);
+      insights.push(`إجمالي مدة المكالمات: <b>${formatDuration(totalDuration)}</b>`);
+
+      document.getElementById('insights').innerHTML =
+        insights.map(x => `<div style="margin-bottom:10px">${x}</div>`).join('');
+
+      resultsDiv.style.display = 'block';
+      initMap();
+      setTimeout(() => map.invalidateSize(), 250);
+
+      if (sitesArr.length && sitesArr[0].lat && sitesArr[0].lon) {
+        showLocationOnMap(sitesArr[0]);
+      }
+
+      showSuccess(
+        `تم تحليل الملف بنجاح.\n` +
+        `الرقم الأصلي المرجح: ${originalNumber}\n` +
+        `عدد السجلات: ${totalRecords}`
+      );
+    }
+
+    async function readExcelFile(file) {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+
+      if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+        throw new Error('الملف لا يحتوي على أوراق عمل.');
+      }
+
+      const firstSheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[firstSheetName];
+      const { headers, rows } = buildRowsFromSheet(sheet);
+
+      currentHeaders = headers;
+      currentRows = rows;
+
+      return { headers, rows };
+    }
+
+    function exportToExcel() {
+      if (!latestAnalysis) {
+        showError('لا توجد نتائج لتصديرها.');
+        return;
+      }
+
+      try {
+        const wb = XLSX.utils.book_new();
+
+        const summarySheet = XLSX.utils.json_to_sheet([
+          { البند: 'الرقم الأصلي', القيمة: latestAnalysis.stats.originalNumber },
+          { البند: 'إجمالي السجلات', القيمة: latestAnalysis.stats.totalRecords },
+          { البند: 'المكالمات الصادرة', القيمة: latestAnalysis.stats.outgoingCalls },
+          { البند: 'المكالمات الواردة', القيمة: latestAnalysis.stats.incomingCalls },
+          { البند: 'الرسائل الصادرة', القيمة: latestAnalysis.stats.outgoingSms },
+          { البند: 'الرسائل الواردة', القيمة: latestAnalysis.stats.incomingSms },
+          { البند: 'إجمالي مدة المكالمات', القيمة: formatDuration(latestAnalysis.stats.totalDuration) },
+          { البند: 'عدد جهات الاتصال الفريدة', القيمة: latestAnalysis.stats.uniqueContacts },
+          { البند: 'عدد المواقع الفريدة', القيمة: latestAnalysis.stats.uniqueSites },
+          { البند: 'عدد IMEI الفريدة', القيمة: latestAnalysis.stats.uniqueImeis }
+        ]);
+
+        const contactsSheet = XLSX.utils.json_to_sheet(
+          latestAnalysis.contactsArr.map(x => ({
+            الرقم: x.number,
+            عدد_السجلات: x.count,
+            إجمالي_المدة_بالثواني: x.duration,
+            صادر: x.outgoing,
+            وارد: x.incoming
+          }))
+        );
+
+        const sitesSheet = XLSX.utils.json_to_sheet(
+          latestAnalysis.sitesArr.slice(0, 10).map(x => ({
+            الموقع: x.site,
+            التكرار: x.count,
+            المدينة: x.city,
+            خط_العرض: x.lat,
+            خط_الطول: x.lon
+          }))
+        );
+
+        const imeiSheet = XLSX.utils.json_to_sheet(
+          latestAnalysis.imeiArr.map(x => ({
+            IMEI: x.imei,
+            التكرار: x.count
+          }))
+        );
+
+        const imeiPeriodSheet = XLSX.utils.json_to_sheet(
+          latestAnalysis.imeiPeriodArr.map(x => ({
+            IMEI: x.imei,
+            من: x.from,
+            إلى: x.to,
+            عدد_السجلات: x.count
+          }))
+        );
+
+        XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
+        XLSX.utils.book_append_sheet(wb, contactsSheet, 'Contacts');
+        XLSX.utils.book_append_sheet(wb, sitesSheet, 'Top10Sites');
+        XLSX.utils.book_append_sheet(wb, imeiSheet, 'IMEI');
+        XLSX.utils.book_append_sheet(wb, imeiPeriodSheet, 'IMEI_Period');
+
+        const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([wbout], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        downloadBlob(blob, 'asiacell_analysis_results.xlsx');
+      } catch (err) {
+        console.error(err);
+        showError('فشل تصدير ملف Excel.');
+      }
+    }
+
+    function exportToPdf() {
+      if (!latestAnalysis) {
+        showError('لا توجد نتائج لتصديرها.');
+        return;
+      }
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+        doc.setFontSize(16);
+        doc.text('Asiacell Call Analysis Report', 14, 15);
+
+        doc.setFontSize(11);
+        let y = 25;
+        const summaryLines = [
+          `Original Number: ${latestAnalysis.stats.originalNumber}`,
+          `Total Records: ${latestAnalysis.stats.totalRecords}`,
+          `Outgoing Calls: ${latestAnalysis.stats.outgoingCalls}`,
+          `Incoming Calls: ${latestAnalysis.stats.incomingCalls}`,
+          `Outgoing SMS: ${latestAnalysis.stats.outgoingSms}`,
+          `Incoming SMS: ${latestAnalysis.stats.incomingSms}`,
+          `Unique Contacts: ${latestAnalysis.stats.uniqueContacts}`,
+          `Unique Sites: ${latestAnalysis.stats.uniqueSites}`,
+          `Unique IMEI: ${latestAnalysis.stats.uniqueImeis}`,
+          `Total Duration: ${formatDuration(latestAnalysis.stats.totalDuration)}`
+        ];
+
+        summaryLines.forEach(line => {
+          doc.text(line, 14, y);
+          y += 7;
+        });
+
+        doc.autoTable({
+          startY: y + 4,
+          head: [['#', 'Number', 'Count', 'Duration(sec)', 'Outgoing', 'Incoming']],
+          body: latestAnalysis.contactsArr.slice(0, 20).map((x, i) => [
+            i + 1, x.number, x.count, x.duration, x.outgoing, x.incoming
+          ]),
+          styles: { fontSize: 9 }
+        });
+
+        doc.addPage();
+        doc.setFontSize(14);
+        doc.text('Top 10 Sites', 14, 15);
+        doc.autoTable({
+          startY: 22,
+          head: [['#', 'Site', 'Count', 'City', 'Lat', 'Lon']],
+          body: latestAnalysis.sitesArr.slice(0, 10).map((x, i) => [
+            i + 1, x.site, x.count, x.city, x.lat, x.lon
+          ]),
+          styles: { fontSize: 8 }
+        });
+
+        doc.addPage();
+        doc.setFontSize(14);
+        doc.text('IMEI Usage Period', 14, 15);
+        doc.autoTable({
+          startY: 22,
+          head: [['#', 'IMEI', 'From', 'To', 'Count']],
+          body: latestAnalysis.imeiPeriodArr.slice(0, 25).map((x, i) => [
+            i + 1, x.imei, x.from, x.to, x.count
+          ]),
+          styles: { fontSize: 8 }
+        });
+
+        const pdfBlob = doc.output('blob');
+        downloadBlob(pdfBlob, 'asiacell_analysis_report.pdf');
+      } catch (err) {
+        console.error(err);
+        showError('فشل تصدير ملف PDF.');
+      }
+    }
+
+    analyzeBtn.addEventListener('click', async () => {
+      hideError();
+      hideSuccess();
+
+      try {
+        const file = fileInput.files[0];
+        if (!file) throw new Error('اختر ملف Excel أولاً.');
+
+        if (typeof XLSX === 'undefined') {
+          throw new Error('مكتبة قراءة Excel لم يتم تحميلها. تأكد من وجود إنترنت.');
+        }
+
+        const { headers, rows } = await readExcelFile(file);
+        const standardized = standardizeRows(rows);
+
+        if (!standardized.length) {
+          throw new Error('لم يتم العثور على بيانات قابلة للتحليل.');
+        }
+
+        analyzeData(standardized, headers);
+      } catch (err) {
+        console.error(err);
+        showError('حدث خطأ أثناء التحليل:\n' + (err.message || err));
+      }
+    });
+
+    sampleBtn.addEventListener('click', async () => {
+      hideError();
+      hideSuccess();
+
+      try {
+        const file = fileInput.files[0];
+        if (!file) throw new Error('اختر ملف Excel أولاً.');
+        const { headers } = await readExcelFile(file);
+        showSuccess('أسماء الأعمدة المقروءة:\n' + headers.join('\n'));
+      } catch (err) {
+        console.error(err);
+        showError('تعذر قراءة أسماء الأعمدة:\n' + (err.message || err));
+      }
+    });
+
+    exportExcelBtn.addEventListener('click', exportToExcel);
+    exportPdfBtn.addEventListener('click', exportToPdf);
+
+    clearBtn.addEventListener('click', () => {
+      hideError();
+      hideSuccess();
+      resultsDiv.style.display = 'none';
+      currentRows = [];
+      currentHeaders = [];
+      latestAnalysis = null;
+
+      document.getElementById('stats').innerHTML = '';
+      document.querySelector('#contactsTable tbody').innerHTML = '';
+      document.querySelector('#sitesTable tbody').innerHTML = '';
+      document.querySelector('#imeiTable tbody').innerHTML = '';
+      document.querySelector('#imeiPeriodTable tbody').innerHTML = '';
+      document.getElementById('typeBars').innerHTML = '';
+      document.getElementById('dayBars').innerHTML = '';
+      document.getElementById('insights').innerHTML = '';
+      document.getElementById('summaryNote').innerHTML = '';
+      document.querySelector('#previewTable thead').innerHTML = '';
+      document.querySelector('#previewTable tbody').innerHTML = '';
+      document.getElementById('network').innerHTML = '';
+
+      if (map && currentMarker) {
+        map.removeLayer(currentMarker);
+        currentMarker = null;
+      }
+    });
+
+    window.addEventListener('load', () => {
+      initMap();
+      setTimeout(() => map.invalidateSize(), 250);
+    });
+  </script>
+</body>
+</html>
